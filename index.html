@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de la Arquitectura de Von Neumann</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        /* Forzar tipografía Times New Roman en toda la aplicación */
+        * {
+            font-family: 'Times New Roman', Times, serif !important;
+        }
+
+        body { 
+            background-color: #ffffff; 
+            color: #1f2937; /* Gris oscuro para mejor lectura que el negro puro */
+        }
+        
+        /* Animaciones para flujo de datos con sombras de color */
+        @keyframes pulse-border {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4); transform: scale(1); }
+            50% { box-shadow: 0 0 0 8px rgba(59, 130, 246, 0); transform: scale(1.02); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); transform: scale(1); }
+        }
+        @keyframes flow-horizontal {
+            0% { background-position: 100% 0; }
+            100% { background-position: -100% 0; }
+        }
+        @keyframes flow-vertical {
+            0% { background-position: 0 100%; }
+            100% { background-position: 0 -100%; }
+        }
+
+        .active-component {
+            animation: pulse-border 1.5s infinite;
+            border-color: #3b82f6 !important;
+            background-color: #eff6ff !important;
+            z-index: 10;
+        }
+
+        /* Bus styles - Ahora con diseño de "pista de circuito" */
+        .bus {
+            background-color: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            color: #6b7280;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            border-radius: 9999px;
+        }
+        
+        .bus-active-h {
+            background: repeating-linear-gradient(90deg, #3b82f6, #60a5fa 10px, #eff6ff 10px, #eff6ff 20px);
+            background-size: 200% 100%;
+            animation: flow-horizontal 1s linear infinite;
+            border-color: #2563eb;
+            box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+        }
+
+        .bus-active-v {
+            background: repeating-linear-gradient(0deg, #3b82f6, #60a5fa 10px, #eff6ff 10px, #eff6ff 20px);
+            background-size: 100% 200%;
+            animation: flow-vertical 1s linear infinite;
+            border-color: #2563eb;
+            box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
+        }
+
+        /* Colores para las celdas de memoria - Tonos pastel vibrantes */
+        .memory-cell-active { background-color: #dbeafe !important; border-color: #3b82f6 !important; box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2); font-weight: bold; transform: scale(1.02); transition: all 0.3s;}
+        .memory-cell-read { background-color: #dcfce7 !important; border-color: #22c55e !important; box-shadow: 0 4px 6px -1px rgba(34, 197, 94, 0.2); font-weight: bold; transform: scale(1.02); transition: all 0.3s;}
+        .memory-cell-write { background-color: #fee2e2 !important; border-color: #ef4444 !important; box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2); font-weight: bold; transform: scale(1.02); transition: all 0.3s;}
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f8fafc; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Sombras suaves personalizadas */
+        .shadow-soft {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden bg-white">
+
+    <!-- Pantalla de Inicio / Autenticación -->
+    <div id="welcome-screen" class="fixed inset-0 bg-gray-50/90 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-6 transition-opacity duration-500">
+        <div class="max-w-md w-full bg-white rounded-2xl shadow-2xl border border-gray-100 p-8 text-center relative overflow-hidden">
+            <!-- Banda decorativa superior -->
+            <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600"></div>
+            
+            <h1 class="text-2xl font-bold text-indigo-900 mb-2 uppercase tracking-wide mt-2">Práctica de Laboratorio</h1>
+            <h2 class="text-xl font-bold text-gray-800 mb-6">Simulador de Arquitectura de Von Neumann</h2>
+            
+            <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 mb-6">
+                <label for="student-name" class="block text-left text-sm font-bold text-indigo-900 mb-2">Ingrese su nombre completo para iniciar:</label>
+                <input type="text" id="student-name" class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-gray-800 font-bold" placeholder="Ej. Juan Andrés Pérez">
+                <p id="name-error" class="text-red-500 text-xs text-left mt-2 hidden font-bold">⚠️ Por favor, ingrese su nombre para continuar con la práctica.</p>
+            </div>
+
+            <button type="button" id="btn-enter" class="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-md transition-all hover:-translate-y-0.5 mb-6 text-lg">
+                Ingresar al Simulador
+            </button>
+
+            <div class="border-t border-gray-200 pt-5 mt-2">
+                <p class="text-xs text-gray-500 uppercase tracking-widest font-bold mb-1">Autoría y Diseño Pedagógico:</p>
+                <p class="text-md text-indigo-900 font-bold">Aslin Gonzalo Botello Plata</p>
+                <p class="text-xs text-gray-500 mt-1">Universidad de La Guajira</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header / Encabezado -->
+    <header class="bg-white border-b border-gray-100 shadow-sm p-4 flex justify-between items-center z-20 relative">
+        <div class="flex flex-col">
+            <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-700 to-indigo-600 uppercase tracking-wide drop-shadow-sm">
+                Simulador de la Arquitectura de Von Neumann
+            </h1>
+            <p class="text-gray-500 text-sm italic font-semibold">Herramienta didáctica interactiva</p>
+        </div>
+        <div class="flex items-center gap-6">
+            <div id="student-badge" class="hidden flex-col text-right">
+                <span class="text-xs text-gray-500 uppercase font-bold tracking-wider">Estudiante en sesión</span>
+                <span class="text-sm font-bold text-indigo-700" id="display-name"></span>
+            </div>
+            <div class="flex gap-3">
+                <button type="button" id="btnReset" class="px-5 py-2.5 bg-white hover:bg-red-50 text-gray-700 hover:text-red-600 border border-gray-200 hover:border-red-300 shadow-sm hover:shadow transition-all duration-300 rounded-xl text-sm flex items-center gap-2 font-bold">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    Restablecer
+                </button>
+                <button type="button" id="btnStep" class="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold shadow-md shadow-blue-500/30 hover:shadow-lg hover:shadow-blue-500/40 hover:-translate-y-0.5 transition-all duration-300 rounded-xl flex items-center gap-2">
+                    <span id="btnStepText">Avanzar Ciclo</span>
+                    <svg id="btnStepIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace / Área Principal -->
+    <main class="flex-1 flex flex-col md:flex-row p-6 gap-8 overflow-hidden bg-gray-50/30">
+        
+        <!-- Left Panel: Diagrama Arquitectónico -->
+        <div class="flex-1 flex flex-col gap-5">
+            
+            <!-- CPU Box -->
+            <div id="cpu-container" class="bg-white rounded-2xl shadow-soft border border-blue-100 p-7 flex flex-col gap-6 relative transition-all duration-300">
+                <div class="absolute -top-3.5 left-6 bg-gradient-to-r from-blue-600 to-blue-400 text-white px-4 py-1 rounded-full font-bold text-xs uppercase tracking-wider shadow-sm">
+                    Unidad Central de Procesamiento (CPU)
+                </div>
+                
+                <div class="flex gap-6 h-full mt-2">
+                    <!-- Control Unit -->
+                    <div id="cu" class="flex-1 border-2 border-purple-200 rounded-xl p-5 bg-purple-50 flex flex-col items-center justify-center text-center transition-all duration-300 relative overflow-hidden group">
+                        <div class="absolute inset-0 bg-purple-100 opacity-0 group-hover:opacity-50 transition-opacity"></div>
+                        <svg class="w-10 h-10 text-purple-500 mb-2 relative z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        <h3 class="font-bold text-purple-900 uppercase text-sm border-b border-purple-200 w-full pb-2 mb-2 relative z-10">Unidad de Control (UC)</h3>
+                        <p class="text-xs text-purple-700 relative z-10">Coordina y dirige las señales de control</p>
+                    </div>
+
+                    <!-- ALU -->
+                    <div id="alu" class="flex-1 border-2 border-orange-200 rounded-xl p-5 bg-orange-50 flex flex-col items-center justify-center text-center transition-all duration-300 relative overflow-hidden group" style="clip-path: polygon(0 0, 100% 0, 85% 100%, 15% 100%);">
+                        <div class="absolute inset-0 bg-orange-100 opacity-0 group-hover:opacity-50 transition-opacity"></div>
+                        <svg class="w-10 h-10 text-orange-500 mb-2 relative z-10 mt-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                        <h3 class="font-bold text-orange-900 uppercase text-sm relative z-10">Unidad Aritmético Lógica</h3>
+                        <p class="text-xs text-orange-700 mt-1 relative z-10">Operaciones matemáticas</p>
+                    </div>
+                </div>
+
+                <!-- Registers -->
+                <div class="grid grid-cols-3 gap-5 mt-4">
+                    <div id="reg-pc" class="bg-white rounded-xl p-4 border border-emerald-100 shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center">
+                        <div class="text-[0.65rem] font-bold uppercase mb-2 text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md w-full">Contador de Programa</div>
+                        <div class="text-2xl font-bold text-emerald-700" id="val-pc">00</div>
+                    </div>
+                    <div id="reg-ir" class="bg-white rounded-xl p-4 border border-blue-100 shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center">
+                        <div class="text-[0.65rem] font-bold uppercase mb-2 text-blue-600 bg-blue-50 px-2 py-1 rounded-md w-full">Registro de Instrucción</div>
+                        <div class="text-2xl font-bold text-blue-700" id="val-ir">----</div>
+                    </div>
+                    <div id="reg-acc" class="bg-white rounded-xl p-4 border border-rose-100 shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center">
+                        <div class="text-[0.65rem] font-bold uppercase mb-2 text-rose-600 bg-rose-50 px-2 py-1 rounded-md w-full">Acumulador (ACC)</div>
+                        <div class="text-2xl font-bold text-rose-700" id="val-acc">00</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sistema de Buses -->
+            <div class="flex items-center justify-center my-1 h-14 relative">
+                <div class="absolute left-1/4 top-0 bottom-0 w-3 bus transition-all" id="bus-address"></div>
+                <div class="absolute right-1/4 top-0 bottom-0 w-3 bus transition-all" id="bus-data"></div>
+                
+                <div class="flex w-full justify-around text-xs font-bold tracking-widest z-10">
+                    <span class="bg-white px-3 py-1 rounded-full shadow-sm border border-gray-200 text-indigo-700">BUS DE DIRECCIONES</span>
+                    <span class="bg-white px-3 py-1 rounded-full shadow-sm border border-gray-200 text-teal-700">BUS DE DATOS</span>
+                </div>
+            </div>
+
+            <!-- Memory Box -->
+            <div id="memory-container" class="bg-white rounded-2xl shadow-soft border border-teal-100 p-7 flex flex-col relative flex-1 transition-all duration-300 min-h-[260px]">
+                <div class="absolute -top-3.5 left-6 bg-gradient-to-r from-teal-500 to-emerald-400 text-white px-4 py-1 rounded-full font-bold text-xs uppercase tracking-wider shadow-sm">
+                    Memoria Principal
+                </div>
+                
+                <div class="overflow-y-auto h-full pr-3 mt-2 space-y-2" id="memory-list">
+                    <!-- Las celdas de memoria se generan mediante JavaScript -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Right Panel: Estado y Explicación -->
+        <div class="w-full md:w-80 flex flex-col gap-5">
+            
+            <!-- Estado del Ciclo -->
+            <div class="bg-white rounded-2xl shadow-soft border border-gray-100 p-6 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-400 via-purple-400 to-orange-400"></div>
+                <h2 class="text-lg font-bold text-gray-800 mb-5 uppercase tracking-wide flex items-center gap-2">
+                    <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    Ciclo de Instrucción
+                </h2>
+                
+                <div class="flex flex-col gap-4 relative">
+                    <!-- Línea conectora -->
+                    <div class="absolute left-5 top-5 bottom-5 w-0.5 bg-gray-200 z-0 rounded-full"></div>
+
+                    <div id="step-fetch" class="relative z-10 flex items-center gap-4 p-3 rounded-xl bg-white border border-gray-100 shadow-sm transition-all duration-300">
+                        <div class="w-10 h-10 rounded-full bg-gray-50 border-2 border-gray-200 flex items-center justify-center font-bold text-gray-500 shadow-inner step-icon transition-colors duration-300" id="icon-fetch">1</div>
+                        <div>
+                            <div class="font-bold text-gray-800 uppercase text-sm">Búsqueda (Fetch)</div>
+                            <div class="text-xs text-gray-500 italic mt-0.5">Extraer de Memoria</div>
+                        </div>
+                    </div>
+
+                    <div id="step-decode" class="relative z-10 flex items-center gap-4 p-3 rounded-xl bg-white border border-gray-100 shadow-sm transition-all duration-300">
+                        <div class="w-10 h-10 rounded-full bg-gray-50 border-2 border-gray-200 flex items-center justify-center font-bold text-gray-500 shadow-inner step-icon transition-colors duration-300" id="icon-decode">2</div>
+                        <div>
+                            <div class="font-bold text-gray-800 uppercase text-sm">Decodificación</div>
+                            <div class="text-xs text-gray-500 italic mt-0.5">Interpretar en UC</div>
+                        </div>
+                    </div>
+
+                    <div id="step-execute" class="relative z-10 flex items-center gap-4 p-3 rounded-xl bg-white border border-gray-100 shadow-sm transition-all duration-300">
+                        <div class="w-10 h-10 rounded-full bg-gray-50 border-2 border-gray-200 flex items-center justify-center font-bold text-gray-500 shadow-inner step-icon transition-colors duration-300" id="icon-execute">3</div>
+                        <div>
+                            <div class="font-bold text-gray-800 uppercase text-sm">Ejecución</div>
+                            <div class="text-xs text-gray-500 italic mt-0.5">Procesar en ALU</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel de Explicación Académica -->
+            <div class="bg-gradient-to-br from-indigo-50 to-blue-50 rounded-2xl shadow-soft border border-blue-100 p-6 flex-1 flex flex-col relative overflow-hidden">
+                <div class="absolute right-0 top-0 opacity-10">
+                    <svg class="w-32 h-32 text-blue-500 transform translate-x-8 -translate-y-8" fill="currentColor" viewBox="0 0 24 24"><path d="M12 14l9-5-9-5-9 5 9 5z"/><path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14zm-4 6v-7.5l4-2.222"/></svg>
+                </div>
+                <h2 class="text-md font-bold text-indigo-900 uppercase mb-3 flex items-center gap-2 relative z-10">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Análisis de Ejecución
+                </h2>
+                <div id="explanation-text" class="text-indigo-950 text-sm leading-relaxed overflow-y-auto text-justify relative z-10 bg-white/60 p-4 rounded-xl shadow-inner border border-white">
+                    Bienvenido. Haga clic en <strong class="text-blue-600">"Avanzar Ciclo"</strong> para iniciar la ejecución del programa.<br><br>
+                    El programa residente en memoria realizará una serie de operaciones aritméticas básicas, demostrando visualmente el flujo de datos entre la Unidad Central de Procesamiento y la Memoria Principal.
+                </div>
+            </div>
+
+            <!-- Set de Instrucciones -->
+            <div class="bg-white rounded-2xl shadow-soft border border-gray-100 p-5 text-xs text-gray-700">
+                <strong class="uppercase block mb-3 text-gray-900 border-b border-gray-100 pb-2">Repertorio de Instrucciones:</strong>
+                <ul class="space-y-2">
+                    <li class="flex gap-2"><span class="font-bold text-blue-600 min-w-[50px]">LOAD X</span> <span>Carga M[X] en el Acumulador.</span></li>
+                    <li class="flex gap-2"><span class="font-bold text-orange-600 min-w-[50px]">ADD X</span> <span>Suma M[X] al Acumulador.</span></li>
+                    <li class="flex gap-2"><span class="font-bold text-purple-600 min-w-[50px]">SUB X</span> <span>Resta M[X] al Acumulador.</span></li>
+                    <li class="flex gap-2"><span class="font-bold text-emerald-600 min-w-[50px]">STORE X</span> <span>Guarda Acumulador en M[X].</span></li>
+                    <li class="flex gap-2"><span class="font-bold text-red-600 min-w-[50px]">HALT</span> <span>Finaliza la ejecución.</span></li>
+                </ul>
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+        // --- ESTADO VIRTUAL DE LA CPU ---
+        const cpuState = {
+            pc: 0,
+            ir: '',
+            acc: 0,
+            cyclePhase: 0, // 0: Fetch, 1: Decode, 2: Execute
+            isHalted: false,
+            memory: Array(16).fill('0000'),
+            studentName: '', // Se guardará el nombre del estudiante aquí
+            startTime: null,
+            stepsTaken: 0
+        };
+
+        // --- PROGRAMA PRECARGADO EN MEMORIA ---
+        const initialProgram = [
+            "LOAD 08",   // 00: Cargar el valor de la dirección 08 en el ACC
+            "ADD 09",    // 01: Sumar el valor de la dirección 09 al ACC
+            "STORE 10",  // 02: Almacenar el resultado del ACC en la dirección 10
+            "LOAD 11",   // 03: Cargar el valor de la dirección 11
+            "SUB 12",    // 04: Restar el valor de la dirección 12 al ACC
+            "STORE 13",  // 05: Almacenar el resultado final en la dirección 13
+            "HALT",      // 06: Finalizar la ejecución
+            "0000",      // 07: (Espacio vacío)
+            "0010",      // 08: Dato: 10
+            "0020",      // 09: Dato: 20
+            "0000",      // 10: Espacio reservado para el resultado de la suma
+            "0005",      // 11: Dato: 5
+            "0002",      // 12: Dato: 2
+            "0000",      // 13: Espacio reservado para el resultado de la resta
+            "0000",
+            "0000"
+        ];
+
+        // --- ELEMENTOS DEL DOM ---
+        const els = {
+            // UI Estudiante
+            welcomeScreen: document.getElementById('welcome-screen'),
+            inputStudentName: document.getElementById('student-name'),
+            nameError: document.getElementById('name-error'),
+            btnEnter: document.getElementById('btn-enter'),
+            studentBadge: document.getElementById('student-badge'),
+            displayName: document.getElementById('display-name'),
+
+            // Simulador
+            pc: document.getElementById('val-pc'),
+            ir: document.getElementById('val-ir'),
+            acc: document.getElementById('val-acc'),
+            memoryList: document.getElementById('memory-list'),
+            explanation: document.getElementById('explanation-text'),
+            
+            compCU: document.getElementById('cu'),
+            compALU: document.getElementById('alu'),
+            regPC: document.getElementById('reg-pc'),
+            regIR: document.getElementById('reg-ir'),
+            regACC: document.getElementById('reg-acc'),
+            memoryContainer: document.getElementById('memory-container'),
+            
+            busAddress: document.getElementById('bus-address'),
+            busData: document.getElementById('bus-data'),
+
+            stepFetch: document.getElementById('step-fetch'),
+            stepDecode: document.getElementById('step-decode'),
+            stepExecute: document.getElementById('step-execute'),
+            iconFetch: document.getElementById('icon-fetch'),
+            iconDecode: document.getElementById('icon-decode'),
+            iconExecute: document.getElementById('icon-execute'),
+
+            btnStep: document.getElementById('btnStep'),
+            btnStepText: document.getElementById('btnStepText'),
+            btnStepIcon: document.getElementById('btnStepIcon'),
+            btnReset: document.getElementById('btnReset')
+        };
+
+        // --- LÓGICA DE AUTENTICACIÓN / PANTALLA INICIAL ---
+        function enterSimulator() {
+            const name = els.inputStudentName.value.trim();
+            if (name === "") {
+                els.nameError.classList.remove('hidden');
+            } else {
+                cpuState.studentName = name;
+                cpuState.startTime = new Date(); // Inicia el cronómetro
+                cpuState.stepsTaken = 0; // Inicia el contador de análisis
+                els.nameError.classList.add('hidden');
+                
+                // Ocultar modal y mostrar nombre en cabecera
+                els.welcomeScreen.classList.add('opacity-0', 'pointer-events-none');
+                setTimeout(() => els.welcomeScreen.classList.add('hidden'), 500);
+                
+                els.displayName.innerText = cpuState.studentName;
+                els.studentBadge.classList.remove('hidden');
+                els.studentBadge.classList.add('flex');
+
+                // Actualizar inmediatamente el cuadro de explicación para saludar al estudiante
+                els.explanation.innerHTML = `Bienvenido(a), <strong class="text-blue-700">${cpuState.studentName}</strong>.<br><br>El <strong class="text-emerald-700">Contador de Programa (PC)</strong> apunta a la dirección inicial (00).<br><br>Haga clic en <strong class="text-blue-700">"Avanzar Ciclo"</strong> para iniciar la ejecución del programa.`;
+            }
+        }
+
+        // Permitir click en el botón
+        els.btnEnter.addEventListener('click', enterSimulator);
+
+        // Permitir presionar la tecla "Enter" en el input
+        els.inputStudentName.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault(); // Evitar comportamientos por defecto
+                enterSimulator();
+            }
+        });
+
+        // --- INICIALIZACIÓN DEL SISTEMA ---
+        function initSystem() {
+            cpuState.pc = 0;
+            cpuState.ir = '----';
+            cpuState.acc = 0;
+            cpuState.cyclePhase = 0;
+            cpuState.isHalted = false;
+            
+            for(let i=0; i<initialProgram.length; i++) {
+                cpuState.memory[i] = initialProgram[i];
+            }
+
+            els.btnStep.disabled = false;
+            
+            // Restablecer estilos de botón al original
+            els.btnStep.className = "px-6 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold shadow-md shadow-blue-500/30 hover:shadow-lg hover:shadow-blue-500/40 hover:-translate-y-0.5 transition-all duration-300 rounded-xl flex items-center gap-2";
+            els.btnStepText.innerText = "Avanzar Ciclo";
+            els.btnStepIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path>`;
+
+            renderMemory();
+            updateUI();
+            clearHighlights();
+            updateStepsUI(-1);
+            
+            if (cpuState.studentName) {
+                els.explanation.innerHTML = `Sistema restablecido. <br><br>Bienvenido(a), <strong class="text-blue-700">${cpuState.studentName}</strong>. El <strong class="text-emerald-700">Contador de Programa (PC)</strong> apunta a la dirección inicial (00).<br><br>Haga clic en <strong class="text-blue-700">"Avanzar Ciclo"</strong> para proceder.`;
+            } else {
+                els.explanation.innerHTML = `Bienvenido. Haga clic en <strong class="text-blue-600">"Avanzar Ciclo"</strong> para iniciar la ejecución del programa.<br><br>El programa residente en memoria realizará una serie de operaciones aritméticas básicas, demostrando visualmente el flujo de datos entre la Unidad Central de Procesamiento y la Memoria Principal.`;
+            }
+        }
+
+        // --- LÓGICA DE DESCARGA DE CERTIFICADO ---
+        function downloadCertificate() {
+            // Cambiar la UI del botón temporalmente para indicar procesamiento
+            const originalText = els.btnStepText.innerText;
+            els.btnStepText.innerText = "Generando PDF...";
+            
+            const endTime = new Date();
+            const timeDiff = Math.floor((endTime - cpuState.startTime) / 1000); // en segundos
+            const minutes = Math.floor(timeDiff / 60);
+            const seconds = timeDiff % 60;
+            
+            // Creamos un HTML en formato string con dimensiones estáticas (Carta Horizontal = 1056x816)
+            // Esto evita problemas de renderizado en blanco por salir de los bordes de la pantalla (-9999px)
+            const certHTML = `
+                <div style="width: 1056px; height: 816px; background-color: #ffffff; padding: 40px; box-sizing: border-box; font-family: 'Times New Roman', Times, serif; color: #1e293b; position: relative; overflow: hidden;">
+                    <div style="border: 8px solid #1e3a8a; border-radius: 12px; width: 100%; height: 100%; padding: 40px; box-sizing: border-box; text-align: center; position: relative; background-color: #ffffff;">
+                        <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); opacity: 0.04; font-size: 250px; z-index: 1;">⚙️</div>
+                        <div style="position: relative; z-index: 10;">
+                            <h1 style="color: #1e3a8a; font-size: 3.2em; text-transform: uppercase; margin-top: 10px; margin-bottom: 10px; letter-spacing: 2px;">Certificado de Práctica</h1>
+                            <h2 style="color: #475569; font-size: 1.6em; margin-bottom: 30px; font-weight: normal;">Simulador de la Arquitectura de Von Neumann</h2>
+                            <p style="font-size: 1.3em; color: #475569; margin-bottom: 5px;">Se certifica que el estudiante:</p>
+                            <div style="font-size: 2.6em; font-weight: bold; color: #0f172a; margin: 15px 0; border-bottom: 2px solid #3b82f6; display: inline-block; padding-bottom: 5px;">${cpuState.studentName}</div>
+                            <p style="font-size: 1.25em; max-width: 750px; margin: 15px auto 0; line-height: 1.5;">Ha completado exitosamente la simulación interactiva, demostrando comprensión en el análisis del flujo de datos, fases de búsqueda, decodificación y ejecución de instrucciones.</p>
+                            
+                            <div style="text-align: left; margin: 30px auto; max-width: 700px; font-size: 1.25em; line-height: 1.6; background-color: #f1f5f9; padding: 25px 35px; border-radius: 8px; border-left: 6px solid #3b82f6;">
+                                <strong style="color: #1e3a8a; font-size: 1.1em; display: block; margin-bottom: 10px;">Métricas de Interacción y Análisis:</strong>
+                                • <b>Fecha de finalización:</b> ${endTime.toLocaleDateString('es-CO')} a las ${endTime.toLocaleTimeString('es-CO')}<br>
+                                • <b>Tiempo de estudio activo:</b> ${minutes} minutos y ${seconds} segundos<br>
+                                • <b>Patrones analizados:</b> ${cpuState.stepsTaken} pasos de reloj computados<br>
+                                • <b>Estado final de registros:</b> PC: [${formatNum(cpuState.pc)}] | ACC: [${formatNum(cpuState.acc)}]
+                            </div>
+                            
+                            <div style="margin-top: 40px; font-size: 1.1em; color: #64748b;">
+                                <div style="border-top: 2px solid #94a3b8; width: 350px; margin: 0 auto; padding-top: 15px;">
+                                    <div style="font-weight: bold; color: #1e293b; font-size: 1.2em;">Aslin Gonzalo Botello Plata</div>
+                                    <div style="font-size: 0.9em; margin-top: 5px;">Autoría y Diseño Pedagógico</div>
+                                    <div style="font-size: 0.9em; margin-top: 2px; font-weight: bold;">Universidad de La Guajira</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Configuración para generar el PDF en alta calidad, tamaño carta horizontal
+            const opt = {
+                margin:       0,
+                filename:     `Certificado_VonNeumann_${cpuState.studentName.replace(/\s+/g, '_')}.pdf`,
+                image:        { type: 'jpeg', quality: 1 },
+                html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' }
+            };
+
+            // Generar y descargar el PDF usando html2pdf.js directamente desde el HTML string
+            html2pdf().set(opt).from(certHTML).save().then(() => {
+                els.btnStepText.innerText = originalText; // Restaurar texto del botón
+            }).catch(err => {
+                console.error("Error generando PDF:", err);
+                els.btnStepText.innerText = "Error, intentar de nuevo";
+            });
+        }
+
+        // Renderizado de la Memoria Principal
+        function renderMemory() {
+            els.memoryList.innerHTML = '';
+            cpuState.memory.forEach((val, index) => {
+                const hexAddr = index.toString(10).padStart(2, '0');
+                const row = document.createElement('div');
+                row.className = `flex justify-between items-center px-4 py-2.5 rounded-lg border border-gray-100 bg-white shadow-sm hover:shadow transition-all group`;
+                row.id = `mem-${index}`;
+                row.innerHTML = `
+                    <span class="text-gray-500 font-bold text-xs uppercase group-hover:text-teal-600 transition-colors">Dirección [${hexAddr}]</span>
+                    <span class="text-gray-800 font-bold tracking-widest bg-gray-50 px-2 py-0.5 rounded border border-gray-100">${val}</span>
+                `;
+                els.memoryList.appendChild(row);
+            });
+        }
+
+        function formatNum(num) {
+            return num.toString(10).padStart(2, '0');
+        }
+
+        // --- FUNCIONES VISUALES DE RESALTADO ---
+        function clearHighlights() {
+            const activeElements = document.querySelectorAll('.active-component');
+            activeElements.forEach(el => el.classList.remove('active-component'));
+            
+            els.busAddress.classList.remove('bus-active-v');
+            els.busData.classList.remove('bus-active-v');
+
+            const memCells = document.querySelectorAll('[id^="mem-"]');
+            memCells.forEach(cell => {
+                cell.classList.remove('memory-cell-active', 'memory-cell-read', 'memory-cell-write');
+            });
+        }
+
+        function highlightElement(el) {
+            el.classList.add('active-component');
+        }
+
+        function updateStepsUI(phase) {
+            const inactiveCard = ['bg-white', 'border-gray-100', 'shadow-sm'];
+            const inactiveIcon = ['bg-gray-50', 'border-gray-200', 'text-gray-500'];
+            
+            // Reiniciar todos
+            [els.stepFetch, els.stepDecode, els.stepExecute].forEach(el => {
+                el.classList.remove('bg-blue-50', 'border-blue-200', 'shadow-md', 'scale-[1.02]', 'bg-purple-50', 'border-purple-200', 'bg-orange-50', 'border-orange-200');
+                el.classList.add(...inactiveCard);
+            });
+            [els.iconFetch, els.iconDecode, els.iconExecute].forEach(el => {
+                el.classList.remove('bg-blue-500', 'border-blue-600', 'text-white', 'bg-purple-500', 'border-purple-600', 'bg-orange-500', 'border-orange-600');
+                el.classList.add(...inactiveIcon);
+            });
+
+            // Aplicar colores según fase
+            if(phase === 0) {
+                els.stepFetch.classList.remove(...inactiveCard); 
+                els.stepFetch.classList.add('bg-blue-50', 'border-blue-200', 'shadow-md', 'scale-[1.02]');
+                els.iconFetch.classList.remove(...inactiveIcon); 
+                els.iconFetch.classList.add('bg-blue-500', 'border-blue-600', 'text-white');
+            } else if(phase === 1) {
+                els.stepDecode.classList.remove(...inactiveCard); 
+                els.stepDecode.classList.add('bg-purple-50', 'border-purple-200', 'shadow-md', 'scale-[1.02]');
+                els.iconDecode.classList.remove(...inactiveIcon); 
+                els.iconDecode.classList.add('bg-purple-500', 'border-purple-600', 'text-white');
+            } else if(phase === 2) {
+                els.stepExecute.classList.remove(...inactiveCard); 
+                els.stepExecute.classList.add('bg-orange-50', 'border-orange-200', 'shadow-md', 'scale-[1.02]');
+                els.iconExecute.classList.remove(...inactiveIcon); 
+                els.iconExecute.classList.add('bg-orange-500', 'border-orange-600', 'text-white');
+            }
+        }
+
+        // --- LÓGICA CENTRAL (CICLO FETCH - DECODE - EXECUTE) ---
+
+        function doFetch() {
+            clearHighlights();
+            updateStepsUI(0);
+            
+            highlightElement(els.regPC);
+            els.busAddress.classList.add('bus-active-v');
+            
+            const memCell = document.getElementById(`mem-${cpuState.pc}`);
+            if(memCell) {
+                memCell.classList.add('memory-cell-active');
+                memCell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            setTimeout(() => {
+                els.busData.classList.add('bus-active-v');
+                highlightElement(els.regIR);
+                highlightElement(els.memoryContainer);
+            }, 300);
+
+            cpuState.ir = cpuState.memory[cpuState.pc];
+            
+            els.explanation.innerHTML = `
+                <strong class="uppercase text-blue-800 block mb-2 font-bold text-sm">Fase de Búsqueda (Fetch)</strong>
+                <ol class="list-decimal pl-5 space-y-2 text-indigo-900">
+                    <li>El <strong class="text-emerald-700">Contador de Programa (PC)</strong> proporciona la dirección: <strong>${formatNum(cpuState.pc)}</strong>.</li>
+                    <li>La dirección se envía a la Memoria por el <strong>Bus de Direcciones</strong>.</li>
+                    <li>La Memoria extrae la instrucción (<strong class="text-blue-700">${cpuState.ir}</strong>) y la envía por el <strong>Bus de Datos</strong>.</li>
+                    <li>Se almacena en el <strong class="text-blue-700">Registro de Instrucción (IR)</strong>.</li>
+                </ol>
+            `;
+
+            cpuState.pc++; 
+            updateUI();
+        }
+
+        function doDecode() {
+            clearHighlights();
+            updateStepsUI(1);
+
+            highlightElement(els.regIR);
+            highlightElement(els.compCU);
+
+            const instruction = cpuState.ir;
+            const parts = instruction.split(' ');
+            const opcode = parts[0];
+            const operand = parts.length > 1 ? parts[1] : 'Ninguno';
+
+            els.explanation.innerHTML = `
+                <strong class="uppercase text-purple-800 block mb-2 font-bold text-sm">Fase de Decodificación (Decode)</strong>
+                La <strong class="text-purple-700">Unidad de Control (UC)</strong> interpreta el contenido del IR: <strong class="text-blue-700 bg-white px-1 rounded border">${instruction}</strong>.<br><br>
+                <ul class="list-disc pl-5 space-y-1 text-indigo-900">
+                    <li><strong>Operación:</strong> <strong class="text-purple-700">${opcode}</strong></li>
+                    <li><strong>Operando:</strong> <strong>${operand}</strong></li>
+                </ul><br>
+                La UC emite las señales de temporización para habilitar las rutas de datos para la ejecución.
+            `;
+        }
+
+        function doExecute() {
+            clearHighlights();
+            updateStepsUI(2);
+
+            const instruction = cpuState.ir;
+            const parts = instruction.split(' ');
+            const opcode = parts[0];
+            const operandStr = parts[1];
+            const operandAddr = operandStr ? parseInt(operandStr, 10) : 0;
+
+            let explainText = `<strong class="uppercase text-orange-800 block mb-2 font-bold text-sm">Fase de Ejecución (Execute)</strong>`;
+
+            highlightElement(els.compCU);
+
+            if (opcode === 'LOAD') {
+                highlightElement(els.memoryContainer);
+                highlightElement(els.regACC);
+                els.busAddress.classList.add('bus-active-v');
+                els.busData.classList.add('bus-active-v');
+                
+                const val = parseInt(cpuState.memory[operandAddr], 10);
+                cpuState.acc = val;
+                
+                const memCell = document.getElementById(`mem-${operandAddr}`);
+                if(memCell) { memCell.classList.add('memory-cell-read'); memCell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });}
+
+                explainText += `La UC lee la dirección <strong>${formatNum(operandAddr)}</strong>.<br><br>El valor (<strong>${val}</strong>) se transfiere al <strong class="text-rose-600">Acumulador (ACC)</strong>, sobrescribiendo su valor previo.`;
+            
+            } else if (opcode === 'ADD') {
+                highlightElement(els.memoryContainer);
+                highlightElement(els.compALU);
+                highlightElement(els.regACC);
+                els.busAddress.classList.add('bus-active-v');
+                els.busData.classList.add('bus-active-v');
+
+                const val = parseInt(cpuState.memory[operandAddr], 10);
+                const oldAcc = cpuState.acc;
+                cpuState.acc += val;
+
+                const memCell = document.getElementById(`mem-${operandAddr}`);
+                if(memCell) { memCell.classList.add('memory-cell-read'); memCell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });}
+
+                explainText += `La <strong class="text-orange-600">ALU</strong> recibe el sumando del ACC (<strong>${oldAcc}</strong>) y obtiene el segundo sumando de la memoria (<strong>${val}</strong>).<br><br>Suma: ${oldAcc} + ${val} = <strong class="text-rose-600">${cpuState.acc}</strong>. Se almacena en el ACC.`;
+
+            } else if (opcode === 'SUB') {
+                highlightElement(els.memoryContainer);
+                highlightElement(els.compALU);
+                highlightElement(els.regACC);
+                els.busAddress.classList.add('bus-active-v');
+                els.busData.classList.add('bus-active-v');
+
+                const val = parseInt(cpuState.memory[operandAddr], 10);
+                const oldAcc = cpuState.acc;
+                cpuState.acc -= val;
+
+                const memCell = document.getElementById(`mem-${operandAddr}`);
+                if(memCell) { memCell.classList.add('memory-cell-read'); memCell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });}
+
+                explainText += `La <strong class="text-orange-600">ALU</strong> efectúa una sustracción.<br><br>Cálculo: ${oldAcc} - ${val} = <strong class="text-rose-600">${cpuState.acc}</strong>. El resultado se almacena en el ACC.`;
+
+            } else if (opcode === 'STORE') {
+                highlightElement(els.regACC);
+                highlightElement(els.memoryContainer);
+                els.busAddress.classList.add('bus-active-v');
+                els.busData.classList.add('bus-active-v');
+
+                cpuState.memory[operandAddr] = formatNum(cpuState.acc).padStart(4, '0');
+                renderMemory(); 
+                
+                const memCell = document.getElementById(`mem-${operandAddr}`);
+                if(memCell) { memCell.classList.add('memory-cell-write'); memCell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });}
+
+                explainText += `Transferencia desde la CPU hacia la Memoria Principal.<br><br>El dato del <strong class="text-rose-600">Acumulador</strong> (<strong>${cpuState.acc}</strong>) se escribe en la dirección de memoria <strong>${formatNum(operandAddr)}</strong>.`;
+
+            } else if (opcode === 'HALT') {
+                cpuState.isHalted = true;
+                
+                // Cambiar el botón para que permita descargar el certificado
+                els.btnStep.className = "px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold rounded-xl flex items-center gap-2 shadow-md hover:-translate-y-0.5 transition-all animate-pulse";
+                els.btnStepText.innerText = "Descargar Certificado";
+                els.btnStepIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>`;
+                
+                explainText += `<strong class="text-red-600">Instrucción HALT detectada.</strong><br><br>El ciclo de instrucción concluye exitosamente.<br><br><span class="text-emerald-700 font-bold block bg-emerald-50 p-3 rounded-lg border border-emerald-100 mt-2">¡Excelente trabajo, ${cpuState.studentName}! Has completado la simulación. Haz clic en "Descargar Certificado" para obtener el comprobante de tu práctica.</span>`;
+            } else {
+                explainText += `<strong class="text-red-600">Excepción Crítica:</strong> Instrucción desconocida. Se detiene el sistema.`;
+                cpuState.isHalted = true;
+            }
+
+            els.explanation.innerHTML = `<div class="text-indigo-900">${explainText}</div>`;
+            updateUI();
+        }
+
+        // --- CONTROLADOR DE FLUJO PRINCIPAL DE LOS BOTONES ---
+        function handleStepClick() {
+            if (cpuState.isHalted) {
+                // Si está en HALT, el botón ahora funciona como "Descargar Certificado"
+                downloadCertificate();
+            } else {
+                // Si no, avanza el ciclo normal y cuenta el paso de interacción
+                cpuState.stepsTaken++;
+                
+                if (cpuState.cyclePhase === 0) {
+                    doFetch();
+                    cpuState.cyclePhase = 1;
+                } else if (cpuState.cyclePhase === 1) {
+                    doDecode();
+                    cpuState.cyclePhase = 2;
+                } else if (cpuState.cyclePhase === 2) {
+                    doExecute();
+                    if (!cpuState.isHalted) {
+                        cpuState.cyclePhase = 0; 
+                    }
+                }
+            }
+        }
+
+        function updateUI() {
+            els.pc.innerText = formatNum(cpuState.pc);
+            els.ir.innerText = cpuState.ir;
+            els.acc.innerText = formatNum(cpuState.acc);
+        }
+
+        // --- EVENT LISTENERS ---
+        els.btnStep.addEventListener('click', handleStepClick);
+        els.btnReset.addEventListener('click', initSystem);
+
+        // Arranque Inicial (Prepara el sistema en el fondo mientras el usuario llena el modal)
+        initSystem();
+
+    </script>
+</body>
+</html>
